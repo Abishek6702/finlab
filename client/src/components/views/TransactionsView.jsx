@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { 
+  Calendar,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
@@ -17,6 +18,40 @@ import {
 } from 'lucide-react';
 import { transactionApi, accountApi, categoryApi } from '../../api/apiClient';
 import { currencyStep, formatCurrencyAmount, majorUnitsFromMinor } from '../../moneyUtils';
+
+function getCurrentMonthValue() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function getMonthOptions(count = 24) {
+  const now = new Date();
+  const options = [];
+  for (let i = 0; i < count; i += 1) {
+    const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const value = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+    const label = date.toLocaleString('default', { month: 'long', year: 'numeric' });
+    options.push({
+      value,
+      label: i === 0 ? `${label} (Current)` : label,
+    });
+  }
+  options.push({ value: 'all', label: 'All Months' });
+  return options;
+}
+
+function getMonthDateRange(monthValue) {
+  if (!monthValue || monthValue === 'all') return null;
+  const [yearStr, monthStr] = monthValue.split('-');
+  const year = Number(yearStr);
+  const monthIndex = Number(monthStr) - 1;
+  if (!Number.isInteger(year) || !Number.isInteger(monthIndex) || monthIndex < 0 || monthIndex > 11) {
+    return null;
+  }
+  const startDate = new Date(year, monthIndex, 1, 0, 0, 0, 0).toISOString();
+  const endDate = new Date(year, monthIndex + 1, 0, 23, 59, 59, 999).toISOString();
+  return { startDate, endDate };
+}
 
 function getVisiblePages(currentPage, totalPages) {
   if (totalPages <= 7) {
@@ -43,6 +78,7 @@ export default function TransactionsView({ initialTab = 'all' }) {
   const [categories, setCategories] = useState([]);
   const [search, setSearch] = useState('');
   const [submittedSearch, setSubmittedSearch] = useState('');
+  const [selectedMonth, setSelectedMonth] = useState(getCurrentMonthValue);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const [pagination, setPagination] = useState({
@@ -104,7 +140,7 @@ export default function TransactionsView({ initialTab = 'all' }) {
     return () => clearTimeout(timer);
   }, [searchParams, setSearchParams]);
 
-  const loadTransactions = useCallback((tab, searchVal, pageNum = 1, limitNum = 10) => {
+  const loadTransactions = useCallback((tab, searchVal, pageNum = 1, limitNum = 10, monthVal = selectedMonth) => {
     const isTrash = tab === 'trash';
     const params = {
       isDeleted: isTrash ? 'true' : 'false',
@@ -118,6 +154,11 @@ export default function TransactionsView({ initialTab = 'all' }) {
     }
     if (searchVal && searchVal.trim()) {
       params.search = searchVal.trim();
+    }
+    const monthRange = getMonthDateRange(monthVal);
+    if (monthRange) {
+      params.startDate = monthRange.startDate;
+      params.endDate = monthRange.endDate;
     }
 
     Promise.all([
@@ -158,11 +199,11 @@ export default function TransactionsView({ initialTab = 'all' }) {
       })
       .catch((err) => console.error(err))
       .finally(() => setLoading(false));
-  }, [setFormData]);
+  }, [selectedMonth]);
 
   useEffect(() => {
-    loadTransactions(activeTab, submittedSearch, page, limit);
-  }, [activeTab, submittedSearch, page, limit, loadTransactions]);
+    loadTransactions(activeTab, submittedSearch, page, limit, selectedMonth);
+  }, [activeTab, submittedSearch, page, limit, selectedMonth, loadTransactions]);
 
   useEffect(() => {
     if (!modalOpen || formData.type !== 'refund') return undefined;
@@ -390,6 +431,24 @@ export default function TransactionsView({ initialTab = 'all' }) {
           />
         </form>
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <div className="relative inline-flex items-center">
+            <Calendar className="pointer-events-none absolute left-2.5 size-3.5 text-[var(--text-muted)]" />
+            <select
+              value={selectedMonth}
+              onChange={(e) => {
+                setSelectedMonth(e.target.value);
+                setPage(1);
+              }}
+              aria-label="Filter transactions by month"
+              className="rounded-lg border border-[var(--border)] bg-[var(--surface)] py-2 pl-8 pr-7 text-xs font-medium text-[var(--text)] focus:border-[var(--primary)] focus:outline-none"
+            >
+              {getMonthOptions().map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
           <div role="group" aria-label="Transaction view" className="inline-flex items-center rounded-lg border border-[var(--border)] bg-[var(--surface)] p-0.5">
             <button
               type="button"
@@ -411,7 +470,7 @@ export default function TransactionsView({ initialTab = 'all' }) {
             </button>
           </div>
           <button
-            onClick={() => loadTransactions(activeTab, submittedSearch, page, limit)}
+            onClick={() => loadTransactions(activeTab, submittedSearch, page, limit, selectedMonth)}
             className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-raised)]"
           >
             <RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} />

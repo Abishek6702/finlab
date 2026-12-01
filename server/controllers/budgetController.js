@@ -4,30 +4,7 @@ const Category = require("../models/Category");
 const { addMoney, subtractMoney } = require("../utils/moneyUtils");
 const { toMinorUnits, toMajorUnits } = require("../utils/moneyUtils");
 const { notifyBudgetThresholdsForBudget } = require("../services/notificationService");
-
-function currentPeriodRange(period, now = new Date()) {
-  if (period === "daily") {
-    return {
-      startDate: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0),
-      endDate: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999),
-    };
-  }
-  if (period === "weekly") {
-    const day = now.getDay();
-    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - day + (day === 0 ? -6 : 1), 0, 0, 0, 0);
-    return {
-      startDate: monday,
-      endDate: new Date(monday.getTime() + 7 * 24 * 60 * 60 * 1000 - 1),
-    };
-  }
-  if (period === "monthly") {
-    return {
-      startDate: new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0),
-      endDate: new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999),
-    };
-  }
-  return null;
-}
+const { currentPeriodRange, resolveBudgetPeriodRange } = require("../utils/budgetPeriod");
 
 // 1. Get budgets with real-time spending progress
 exports.getBudgets = async (req, res, next) => {
@@ -40,15 +17,19 @@ exports.getBudgets = async (req, res, next) => {
       .populate("categoryId", "name type icon color")
       .sort({ createdAt: -1 });
 
-    // Calculate real-time actual spending for each budget
+    const now = new Date();
+
+    // Calculate real-time actual spending for each budget's active period
     const enrichedBudgets = await Promise.all(
       budgets.map(async (b) => {
+        const { startDate: activeStartDate, endDate: activeEndDate } = resolveBudgetPeriodRange(b, now);
+
         const txFilter = {
           userId: req.user._id,
           currency: b.currency,
           type: "expense",
           isDeleted: false,
-          transactionDate: { $gte: b.startDate, $lte: b.endDate },
+          transactionDate: { $gte: activeStartDate, $lte: activeEndDate },
         };
 
         if (b.type === "category" && b.categoryId) {
@@ -64,7 +45,7 @@ exports.getBudgets = async (req, res, next) => {
           currency: b.currency,
           type: "refund",
           isDeleted: false,
-          transactionDate: { $gte: b.startDate, $lte: b.endDate },
+          transactionDate: { $gte: activeStartDate, $lte: activeEndDate },
         };
         if (b.type === "category" && b.categoryId) {
           refundFilter.categoryId = b.categoryId._id || b.categoryId;
@@ -79,6 +60,8 @@ exports.getBudgets = async (req, res, next) => {
 
         return {
           ...b.toObject(),
+          startDate: activeStartDate,
+          endDate: activeEndDate,
           spent: netSpent,
           currentSpent: netSpent,
           remaining,

@@ -3,6 +3,7 @@ const Transaction = require("../models/Transaction");
 const Notification = require("../models/Notification");
 const User = require("../models/User");
 const { toMinorUnits, toMajorUnits } = require("../utils/moneyUtils");
+const { resolveBudgetPeriodRange } = require("../utils/budgetPeriod");
 
 const DEFAULT_BUDGET_THRESHOLDS = [50, 75, 90, 100];
 const TIME_ZONE_ALIASES = { IST: "Asia/Kolkata" };
@@ -64,8 +65,9 @@ function budgetContributionMinor(transaction, budget) {
   if (idOf(transaction.userId) !== idOf(budget.userId)) return 0;
   if (String(transaction.currency || "").toUpperCase() !== String(budget.currency || "").toUpperCase()) return 0;
 
+  const { startDate, endDate } = resolveBudgetPeriodRange(budget);
   const transactionDate = new Date(transaction.transactionDate).getTime();
-  if (transactionDate < new Date(budget.startDate).getTime() || transactionDate > new Date(budget.endDate).getTime()) return 0;
+  if (transactionDate < startDate.getTime() || transactionDate > endDate.getTime()) return 0;
   if (budget.type === "category" && idOf(transaction.categoryId) !== idOf(budget.categoryId)) return 0;
 
   const amountMinor = toMinorUnits(transaction.amount, budget.currency);
@@ -105,12 +107,13 @@ async function createNotificationOnce({ userId, dedupeKey, ...data }) {
 }
 
 async function currentBudgetSpendMinor(budget) {
+  const { startDate, endDate } = resolveBudgetPeriodRange(budget);
   const filter = {
     userId: budget.userId,
     currency: budget.currency,
     type: { $in: ["expense", "refund"] },
     isDeleted: false,
-    transactionDate: { $gte: budget.startDate, $lte: budget.endDate },
+    transactionDate: { $gte: startDate, $lte: endDate },
   };
   if (budget.type === "category" && budget.categoryId) filter.categoryId = budget.categoryId;
 
@@ -136,9 +139,10 @@ async function createBudgetThresholdAlert(budget, threshold, spentMinor, limitMi
       ? `${budget.name} budget limit reached`
       : `${budget.name} budget warning`;
 
+  const { startDate } = resolveBudgetPeriodRange(budget);
   await createNotificationOnce({
     userId: budget.userId,
-    dedupeKey: `budget:${idOf(budget)}:${new Date(budget.startDate).getTime()}:${threshold}`,
+    dedupeKey: `budget:${idOf(budget)}:${startDate.getTime()}:${threshold}`,
     type: "budget_alert",
     severity: isOverLimit || threshold >= 100 ? "danger" : "warning",
     title,
