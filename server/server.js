@@ -1,6 +1,5 @@
 const dotenv = require("dotenv");
 
-// Load env vars before requiring anything else
 dotenv.config();
 
 const validateEnv = require("./config/validateEnv");
