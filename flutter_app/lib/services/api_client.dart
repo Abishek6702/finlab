@@ -37,7 +37,10 @@ class ApiClient {
   String baseUrl;
   String? accessToken;
   String? refreshCookie;
+  Future<void> Function(String accessToken, String? refreshCookie)?
+      onTokensRefreshed;
   Future<void> Function()? onSessionExpired;
+  Future<bool>? _refreshInFlight;
 
   static String _normalizeBaseUrl(String raw) {
     final trimmed = raw.trim().replaceAll(RegExp(r'/+$'), '');
@@ -143,17 +146,18 @@ class ApiClient {
         path != '/auth/refresh' &&
         path != '/auth/login' &&
         path != '/auth/register' &&
-        refreshCookie != null &&
-        refreshCookie!.isNotEmpty) {
-      final refreshed = await _tryRefreshToken();
-      if (refreshed) {
-        return _request(
-          method,
-          path,
-          query: query,
-          body: body,
-          allowRefresh: false,
-        );
+        path != '/auth/google') {
+      if (refreshCookie != null && refreshCookie!.isNotEmpty) {
+        final refreshed = await _tryRefreshToken();
+        if (refreshed) {
+          return _request(
+            method,
+            path,
+            query: query,
+            body: body,
+            allowRefresh: false,
+          );
+        }
       }
       await onSessionExpired?.call();
     }
@@ -183,7 +187,21 @@ class ApiClient {
     }
   }
 
-  Future<bool> _tryRefreshToken() async {
+  Future<bool> _tryRefreshToken() {
+    final inFlight = _refreshInFlight;
+    if (inFlight != null) return inFlight;
+
+    final future = _performRefresh();
+    _refreshInFlight = future;
+    future.whenComplete(() {
+      if (identical(_refreshInFlight, future)) {
+        _refreshInFlight = null;
+      }
+    });
+    return future;
+  }
+
+  Future<bool> _performRefresh() async {
     try {
       final res = await _request(
         'POST',
@@ -193,6 +211,7 @@ class ApiClient {
       final data = res['data'];
       if (data is Map<String, dynamic> && data['accessToken'] != null) {
         accessToken = data['accessToken'].toString();
+        await onTokensRefreshed?.call(accessToken!, refreshCookie);
         return true;
       }
       return false;

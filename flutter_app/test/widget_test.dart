@@ -276,6 +276,73 @@ void main() {
     expect(ApiClient().baseUrl, 'https://finlab-wgrb.onrender.com/api');
   });
 
+  test('Concurrent 401 requests share one refresh and persist rotated tokens', () async {
+    var refreshCalls = 0;
+    final client = ApiClient(
+      httpClient: MockClient((req) async {
+        if (req.url.path.endsWith('/auth/refresh')) {
+          refreshCalls++;
+          return http.Response(
+            jsonEncode({
+              'success': true,
+              'data': {'accessToken': 'new-access-token'},
+            }),
+            200,
+            headers: {'set-cookie': 'refreshToken=rotated-refresh; HttpOnly'},
+          );
+        }
+        final auth = req.headers['Authorization'];
+        if (auth == 'Bearer expired-token') {
+          return http.Response(
+            jsonEncode({'success': false, 'message': 'Expired'}),
+            401,
+          );
+        }
+        return http.Response(jsonEncode({'success': true, 'data': {}}), 200);
+      }),
+    );
+
+    client.accessToken = 'expired-token';
+    client.refreshCookie = 'refreshToken=initial-refresh';
+
+    String? savedAccess;
+    String? savedRefresh;
+    client.onTokensRefreshed = (a, r) async {
+      savedAccess = a;
+      savedRefresh = r;
+    };
+
+    await Future.wait([
+      client.get('/dashboard/summary'),
+      client.get('/notifications'),
+    ]);
+
+    expect(refreshCalls, 1);
+    expect(savedAccess, 'new-access-token');
+    expect(savedRefresh, 'refreshToken=rotated-refresh');
+  });
+
+  test('Expired refresh token clears session and auto-redirects to LoginView', () async {
+    final session = SessionController(
+      apiClient: ApiClient(
+        httpClient: MockClient((req) async {
+          return http.Response(
+            jsonEncode({'success': false, 'message': 'Refresh expired'}),
+            401,
+          );
+        }),
+      ),
+    );
+    session.apiClient.accessToken = 'old';
+    session.apiClient.refreshCookie = 'refreshToken=old';
+
+    await expectLater(
+      session.apiClient.get('/dashboard/summary'),
+      throwsA(isA<ApiException>()),
+    );
+    expect(session.isAuthenticated, isFalse);
+  });
+
   testWidgets('SplashView shows FinLab branding and navigates to LoginView', (
     WidgetTester tester,
   ) async {

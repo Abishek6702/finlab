@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:iconsax/iconsax.dart';
 
 import '../../services/api_client.dart';
@@ -51,6 +52,7 @@ class _LoginViewState extends State<LoginView> {
         email: _emailController.text,
         password: _passwordController.text,
       );
+      TextInput.finishAutofillContext();
       if (!mounted) return;
       Navigator.of(context).pushNamedAndRemoveUntil('/dashboard', (_) => false);
     } on ApiException catch (e) {
@@ -196,46 +198,57 @@ class _LoginViewState extends State<LoginView> {
                 AuthStatusBanner(message: _serverError!, isError: true),
                 const SizedBox(height: 20),
               ],
-              AnimatedEntry(
-                index: 1,
-                child: AuthField(
-                  label: 'Email',
-                  hint: 'you@example.com',
-                  icon: Iconsax.sms,
-                  controller: _emailController,
-                  keyboardType: TextInputType.emailAddress,
-                  textInputAction: TextInputAction.next,
-                  errorText: _emailError,
-                  onChanged: (_) {
-                    if (_emailError != null || _serverError != null) {
-                      setState(() {
-                        _emailError = null;
-                        _serverError = null;
-                      });
-                    }
-                  },
-                ),
-              ),
-              const SizedBox(height: 18),
-              AnimatedEntry(
-                index: 2,
-                child: AuthField(
-                  label: 'Password',
-                  hint: 'Enter your password',
-                  icon: Iconsax.lock,
-                  controller: _passwordController,
-                  obscureText: true,
-                  textInputAction: TextInputAction.done,
-                  errorText: _passwordError,
-                  onChanged: (_) {
-                    if (_passwordError != null || _serverError != null) {
-                      setState(() {
-                        _passwordError = null;
-                        _serverError = null;
-                      });
-                    }
-                  },
-                  onSubmitted: (_) => _handleSignIn(),
+              AutofillGroup(
+                child: Column(
+                  children: [
+                    AnimatedEntry(
+                      index: 1,
+                      child: AuthField(
+                        label: 'Email',
+                        hint: 'you@example.com',
+                        icon: Iconsax.sms,
+                        controller: _emailController,
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.next,
+                        autofillHints: const [
+                          AutofillHints.username,
+                          AutofillHints.email,
+                        ],
+                        errorText: _emailError,
+                        onChanged: (_) {
+                          if (_emailError != null || _serverError != null) {
+                            setState(() {
+                              _emailError = null;
+                              _serverError = null;
+                            });
+                          }
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    AnimatedEntry(
+                      index: 2,
+                      child: AuthField(
+                        label: 'Password',
+                        hint: 'Enter your password',
+                        icon: Iconsax.lock,
+                        controller: _passwordController,
+                        obscureText: true,
+                        textInputAction: TextInputAction.done,
+                        autofillHints: const [AutofillHints.password],
+                        errorText: _passwordError,
+                        onChanged: (_) {
+                          if (_passwordError != null || _serverError != null) {
+                            setState(() {
+                              _passwordError = null;
+                              _serverError = null;
+                            });
+                          }
+                        },
+                        onSubmitted: (_) => _handleSignIn(),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 12),

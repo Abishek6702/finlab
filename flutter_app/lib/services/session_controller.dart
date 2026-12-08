@@ -17,6 +17,7 @@ class SessionController extends ChangeNotifier {
     FlutterSecureStorage? secureStorage,
   })  : apiClient = apiClient ?? ApiClient(),
         _secureStorage = secureStorage ?? const FlutterSecureStorage() {
+    this.apiClient.onTokensRefreshed = _persistRefreshedTokens;
     this.apiClient.onSessionExpired = clearSession;
     finance = FinanceService(this.apiClient);
   }
@@ -298,6 +299,20 @@ class SessionController extends ChangeNotifier {
       value: jsonEncode(_user!.toJson()),
     );
     notifyListeners();
+  }
+
+  Future<void> _persistRefreshedTokens(
+    String accessToken,
+    String? refreshCookie,
+  ) async {
+    try {
+      await _secureStorage.write(key: _tokenKey, value: accessToken);
+      if (refreshCookie != null && refreshCookie.isNotEmpty) {
+        await _secureStorage.write(key: _refreshKey, value: refreshCookie);
+      }
+    } catch (_) {
+      // Keep in-memory tokens active even if secure storage write fails.
+    }
   }
 
   Future<void> _saveUserToStorage() async {

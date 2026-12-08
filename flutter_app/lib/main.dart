@@ -34,9 +34,30 @@ class FinLabApp extends StatefulWidget {
 class _FinLabAppState extends State<FinLabApp> {
   late final SessionController _session =
       widget._session ?? SessionController();
+  final _navigatorKey = GlobalKey<NavigatorState>();
+  bool _wasAuthenticated = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _wasAuthenticated = _session.isAuthenticated;
+    _session.addListener(_handleSessionChange);
+  }
+
+  void _handleSessionChange() {
+    final authed = _session.isAuthenticated;
+    if (_wasAuthenticated && !authed) {
+      _navigatorKey.currentState?.pushNamedAndRemoveUntil(
+        '/login',
+        (_) => false,
+      );
+    }
+    _wasAuthenticated = authed;
+  }
 
   @override
   void dispose() {
+    _session.removeListener(_handleSessionChange);
     if (widget._session == null) {
       _session.dispose();
     }
@@ -48,6 +69,7 @@ class _FinLabAppState extends State<FinLabApp> {
     return FinLabScope(
       controller: _session,
       child: MaterialApp(
+        navigatorKey: _navigatorKey,
         title: 'FinLab',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(

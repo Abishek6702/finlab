@@ -340,6 +340,7 @@ class AuthField extends StatefulWidget {
     this.keyboardType,
     this.obscureText = false,
     this.textInputAction,
+    this.autofillHints,
     this.errorText,
     this.onChanged,
     this.onSubmitted,
@@ -352,6 +353,7 @@ class AuthField extends StatefulWidget {
   final TextInputType? keyboardType;
   final bool obscureText;
   final TextInputAction? textInputAction;
+  final Iterable<String>? autofillHints;
   final String? errorText;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
@@ -425,6 +427,7 @@ class _AuthFieldState extends State<AuthField> {
             keyboardType: widget.keyboardType,
             obscureText: _obscure,
             textInputAction: widget.textInputAction,
+            autofillHints: widget.autofillHints,
             onChanged: widget.onChanged,
             onSubmitted: widget.onSubmitted,
             style: FinLabText.regular14.copyWith(color: FinLabColors.textPrimary),
